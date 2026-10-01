@@ -220,6 +220,21 @@ const buildPatch = () => ({
     await page.getByRole('dialog').getByText(/Dodać 2 pkt dla Jutka/).waitFor();
     await page.getByRole('button', { name: 'Anuluj' }).click();
     assert.strictEqual(apiCalls.adjustments.length, 4, 'cancelled manual selection must not save points');
+    for (const [spoken, name, type] of [
+      ['dodaj Ignacemu dwa punkty', 'Ignacy', 'BONUS'],
+      ['odejmij Frankowi dwa punkty za bycie niegrzecznym', 'Franek', 'PENALTY'],
+      ['plus dwa punkty dla Juska', 'Józek', 'BONUS'],
+      ['minus dwa punkty dla Filipa', 'Filip', 'PENALTY'],
+      ['dwa punkty dla Juska', 'Józek', 'BONUS'],
+      ['dwa punkty dla Ignacego za pomoc Frankowi', 'Ignacy', 'BONUS'],
+      ['dodaj Filipowi dwa punkty za zabawę z Józkiem', 'Filip', 'BONUS'],
+    ]) {
+      await page.evaluate((text) => { window.__testSpeechTranscript = text; window.__testInterimOnly = false; }, spoken);
+      await page.getByRole('button', { name: 'Wydaj polecenie głosowe' }).click();
+      await page.getByRole('dialog').getByText(new RegExp(`${type === 'BONUS' ? 'Dodać' : 'Odjąć'} 2 pkt dla ${name}`)).waitFor();
+      assert.strictEqual(apiCalls.adjustments.length, 4, 'dictation must wait for confirmation');
+      await page.getByRole('button', { name: 'Anuluj' }).click();
+    }
     await page.screenshot({ path: path.join(outDir, 'voice-command.png'), fullPage: true });
     console.log(`Parent voice command UI OK. Screenshot: ${path.join(outDir, 'voice-command.png')}`);
   } finally {

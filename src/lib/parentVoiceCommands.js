@@ -35,6 +35,10 @@ const requestedDate = (transcript, normalized, today) => {
 const nameForms = (name) => {
   const base = String(name || '').toLocaleLowerCase('pl-PL');
   const forms = new Set([base]);
+  // Speech recognition also writes Józek without diacritics.
+  if (/^j[oóu][zs]ek$/.test(base)) {
+    ['józek', 'józka', 'józkowi', 'józkiem', 'józku'].forEach((form) => forms.add(form));
+  }
   if (base.endsWith('a')) {
     const root = base.slice(0, -1);
     if (root.length >= 2) {
@@ -58,10 +62,16 @@ const nameForms = (name) => {
   return new Set([...forms].flatMap((form) => [normalizeVoiceText(form), normalizeVoiceSound(form)]));
 };
 
-const matchChildren = (transcript, children) => {
+const matchChildren = (transcript, children, includeReason = false) => {
+  // Names mentioned in the explanation are not additional recipients.
+  if (!includeReason) {
+    const command = String(transcript || '').split(/\bza\b/i)[0];
+    const recipients = matchChildren(command, children, true);
+    if (recipients.length) return recipients;
+  }
   const withoutDate = (value) => value.replace(/\b\d{1,2}\s+(stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|wrzesnia|pazdziernika|listopada|grudnia)(?:\s+20\d{2})?\b/g, ' ');
   const tokens = [normalizeVoiceText(transcript), normalizeVoiceSound(transcript)].flatMap((value) => withoutDate(value).split(' ').filter(Boolean));
-  return children.filter((child) => String(child.name || '').split(/\s+/).filter(Boolean).every((name) => {
+  return children.filter((child) => String(child.name || '').split(/\s+/).filter(Boolean).some((name) => {
     const forms = nameForms(name);
     return tokens.some((token) => forms.has(token));
   }));
@@ -119,14 +129,15 @@ export const parseParentVoiceCommand = ({ transcript, children = [], today = toD
   const { date, explicit } = requestedDate(transcript, normalized, today);
   const points = getPoints(normalized);
   const isPenalty = /\b(odejmij|odejm|zabierz|potrac|ukaraj|ukarz|kara|kary|karne|minus)\b/.test(normalized) && /\bpunkt/.test(normalized);
-  const isBonus = /\b(dodaj|przyznaj|daj|premia|premie|bonus)\b/.test(normalized) && /\bpunkt/.test(normalized);
+  const isBonus = /\b(dodaj|przyznaj|daj|premia|premie|bonus|plus)\b/.test(normalized) && /\bpunkt/.test(normalized);
+  const pointsOnly = /^(?:\d{1,4}|dwa|dwie|jeden|jedna|jedno|trzy|cztery|piec|szesc|siedem|osiem|dziewiec|dziesiec)\s+punkt\w*\s+dla\b/.test(normalized);
   const text = String(transcript || '').trim();
   if (/\b(wydano|wydaj|wydac|wydalem|wydalam|przekazano|przekaz)\b/.test(normalized) && /\bnagrod/.test(normalized)) {
     const count = rewardCount(normalized);
     if (!Number.isInteger(count) || count < 1 || count > 20) return { error: 'Podaj liczbę nagród od 1 do 20.' };
     return { type: 'ISSUE_REWARDS', child, count, transcript: text };
   }
-  if (isBonus || isPenalty) {
+  if (isBonus || isPenalty || pointsOnly) {
     if (!Number.isInteger(points) || points < 1 || points > 1000) return { error: 'Podaj liczbę punktów od 1 do 1000.' };
     const adjustmentType = isPenalty ? 'PENALTY' : 'BONUS';
     return { type: 'POINT_ADJUSTMENT', child, points, adjustmentType, date, transcript: text, note: adjustmentNote({ transcript, child, date, today, type: adjustmentType }) };

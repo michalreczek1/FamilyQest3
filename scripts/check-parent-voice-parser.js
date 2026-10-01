@@ -83,6 +83,22 @@ const run = async () => {
   }
 
   const penalty = parse("dwa punkty kary dla Juska za niegrzeczne sniadanie");
+  for (const [spoken, expected] of [["Ignacemu", "Ignacy"], ["Franek", "Franek"], ["Franka", "Franek"], ["Frankowi", "Franek"], ["Filip", "Filip"], ["Filipa", "Filip"], ["Filipowi", "Filip"], ["Józek", "Józek"], ["Józkowi", "Józek"], ["Jóskowi", "Józek"], ["Juska", "Józek"]]) {
+    for (const [command, type] of [[`dodaj ${spoken} dwa punkty`, "BONUS"], [`odejmij ${spoken} dwa punkty za bycie niegrzecznym`, "PENALTY"], [`plus dwa punkty dla ${spoken}`, "BONUS"], [`minus dwa punkty dla ${spoken}`, "PENALTY"], [`dwa punkty dla ${spoken}`, "BONUS"]]) {
+      const result = parse(command);
+      assert.strictEqual(result.child?.name, expected, command);
+      assert.strictEqual(result.adjustmentType, type, command);
+      assert.strictEqual(result.points, 2, command);
+    }
+  }
+  for (const name of ["Jozek", "Józek", "Jusek"]) {
+    const spoken = "Juska";
+    const result = parseParentVoiceCommand({ transcript: `dodaj ${spoken} dwa punkty`, children: [{ id: 'nickname', name }] });
+    assert.strictEqual(result.child?.id, 'nickname', name);
+  }
+  const sharedNames = [{ id: 'one', name: 'Filip Jan' }, { id: 'two', name: 'Filip Adam' }];
+  assert.strictEqual(parseParentVoiceCommand({ transcript: 'dodaj Filipowi dwa punkty', children: sharedNames }).needsChildSelection, true);
+  assert.strictEqual(parseParentVoiceCommand({ transcript: 'dodaj Ignacemu dwa punkty', children: [{ id: 'one', name: 'Ignacy Jan' }] }).child?.id, 'one');
   assert.strictEqual(penalty.child?.name, "Józek");
   assert.strictEqual(penalty.adjustmentType, "PENALTY");
   assert.strictEqual(penalty.points, 2);
@@ -104,6 +120,12 @@ const run = async () => {
   );
 
   const missing = parse("dodaj dwa punkty Dżemkowi za śniadanie");
+  assert.strictEqual(parse('dodaj Ignacemu dwa punkty za pomoc Frankowi').child?.name, 'Ignacy');
+  assert.strictEqual(parse('odejmij Frankowi dwa punkty za dokuczanie Filipowi').child?.name, 'Franek');
+  const help = parse('dwa punkty dla Ignacego za pomoc Frankowi');
+  assert.strictEqual(help.child?.name, 'Ignacy');
+  assert.strictEqual(help.note, 'Za pomoc Frankowi (dzisiaj)');
+  assert.strictEqual(parse('dodaj Filipowi dwa punkty za zabawę z Józkiem').child?.name, 'Filip');
   assert.strictEqual(missing.needsChildSelection, true);
   const chosen = parse(
     "dodaj dwa punkty Dżemkowi za śniadanie",
