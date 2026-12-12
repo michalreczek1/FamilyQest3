@@ -244,6 +244,7 @@ function Invoke-ProductionPlaywrightTests {
 
 Assert-LocalRepoReady
 
+Invoke-SshChecked -Label "Checking Proxmox storage before deployment" -Arguments @("/usr/local/sbin/pve-guard deploy")
 if (-not $SkipPush) {
   Invoke-CheckedCommand -Label "Pushing $Branch to origin" -Command {
     git push origin $Branch
